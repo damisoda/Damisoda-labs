@@ -80,6 +80,15 @@ it('어느 단계가 읽는지 몰라도 과정 전체가 읽는 학습 데이�
   const v = buildLearning('model:g', { nodes: [], edges: [] } as unknown as Trace, at)
   expect(v.train!.data.map((d) => [d.id, d.step])).toEqual([['data:graph', false]])
 })
+it('코드의 기본값과 실제 학습에 쓴 값을 나누고, 적혀 있지 않은 설정을 기본값으로 채우지 않는다', async () => {
+  const { q, at } = example(), run = at.get('run:fit-1')!, loss = at.get('operation:fit')!.computation!.steps![1]!
+  loss.ports!.push({ dir: 'param', name: 'w' })
+  run.facts!.w = { value: 0, status: 'declared' }
+  run.settings = { differs_from_default: { w: { code_default: 1, run: [0] } }, not_declared_for_run: { lr: { code_default: 0.1 } } }
+  const t = (await learningView(q, P, 'model:mail')).train!
+  expect(t.loss!.used).toEqual(['w = 0 (코드 기본값은 1)'])
+  expect(t.differs).toEqual(['w 0 (기본값 1)']); expect(t.undeclared).toEqual(['lr'])
+})
 describe('고른 것을 여는 그림', () => {
   const at = async (id: string) => placeOf(example().q, P, id)
   it('모델, 파일, 학습 실행, 목적함수, 추론 연산이 모두 같은 그림에서 만난다', async () => {

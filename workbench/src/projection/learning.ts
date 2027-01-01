@@ -1,7 +1,7 @@
 // 학습 그림: 모델에서 시작해 파일, 그 파일을 만든 학습, 목적함수까지. 관계가 없으면 그 자리는 비운다.
 import type { Comp, Entity, Id, Port, Trace } from '../query/types'
 import type { Query } from '../query/client'
-import { factText, shownFacts, typeOf } from './facts'
+import { factText, say, shownFacts, typeOf } from './facts'
 import { gather } from './process'
 
 export interface File { id: Id; name: string; kind: string; role: string; madeBy: Id | null; closed: boolean }
@@ -12,7 +12,9 @@ export interface LearningView {
   usedBy: { id: Id; name: string }[]
   train: null | {
     pipe: Entity | null; run: Entity | null; codeKnown: boolean; data: { id: Id; name: string; facts: { name: string; text: string }[]; step: boolean }[]
-    prep: Block[]; loss: (Block & { ports: Port[]; expr: string | null }) | null; update: Block[]; loops: string[]
+    prep: Block[]; loss: (Block & { ports: Port[]; expr: string | null; used: string[] }) | null; update: Block[]; loops: string[]
+    /** 실제 학습의 설정 가운데 코드 기본값과 다른 것, 그 실행에 적혀 있지 않은 것 */
+    differs: string[]; undeclared: string[]
     /** 적혀 있는 순서만 */
     next: { from: Id; to: Id }[]
   }
@@ -31,6 +33,11 @@ export async function learningView(q: Query, project: string, modelId: Id): Prom
   const data = [...at.values()].flatMap((e) => (e.links ?? []).filter((l) => l.dir === 'out' && (l.type === 'consumes' || l.type === 'used') && typeOf(l.id) === 'data').map((l) => l.id))
   for (const d of await gather(q, project, data)) at.set(...d)
   return buildLearning(modelId, t, at)
+}
+/** 식에 나오는 값 가운데 그 학습이 실제로 쓴 값이 적힌 것 */
+function usedValue(run: Entity | null, name: string): string[] {
+  const f = run?.facts?.[name], d = run?.settings?.differs_from_default?.[name]
+  return f && f.status !== 'unknown' ? [`${name} = ${factText(f)}${d ? ` (코드 기본값은 ${say(d.code_default)})` : ''}`] : []
 }
 const block = (e: Entity | undefined, c: Comp): Block => ({ id: c.id, name: c.name, kind: e?.kind ?? '', facts: shownFacts(e, 3, 70), takes: (e?.links ?? []).filter((l) => l.dir === 'out' && l.type === 'consumes').map((l) => l.id) })
 
@@ -59,12 +66,13 @@ export function buildLearning(modelId: Id, t: Trace, at: Map<Id, Entity>): Learn
   const after = new Set<Id>()
   const go = (i: Id): void => { for (const o of order) if (o.from === i && !o.loop && !after.has(o.to)) { after.add(o.to); go(o.to) } }
   if (lossAt) go(lossAt.id)
-  const loss = lossAt ? { ...block(at.get(lossAt.id), lossAt), ports: lossAt.ports ?? [], expr: lossAt.expr ? factText(lossAt.expr) : null } : null
+  const loss = lossAt ? { ...block(at.get(lossAt.id), lossAt), ports: lossAt.ports ?? [], expr: lossAt.expr ? factText(lossAt.expr) : null, used: (lossAt.ports ?? []).filter((p) => p.dir === 'param' || p.dir === 'const').flatMap((p) => usedValue(run, p.name)) } : null
   const byStep = steps.flatMap((s) => at.get(s.id)?.links ?? [])
   const ids = new Set([...(run?.links ?? []), ...byStep, ...(pipe?.links ?? [])].filter((l) => l.dir === 'out' && (l.type === 'used' || l.type === 'consumes') && typeOf(l.id) === 'data').map((l) => l.id))
   return {
     model, files, evals, usedBy, why: null,
     train: {
+      differs: Object.entries(run?.settings?.differs_from_default ?? {}).map(([n, d]) => `${n} ${d.run.map(say).join(', ')} (기본값 ${say(d.code_default)})`), undeclared: Object.keys(run?.settings?.not_declared_for_run ?? {}),
       pipe, run, codeKnown: !!def?.at?.commit, data: [...ids].map((i) => at.get(i)!).filter((d) => d && d.kind !== 'value').map((d) => ({ id: d.id, name: d.name, facts: shownFacts(d, 2, 40), step: byStep.some((l) => l.id === d.id && l.dir === 'out' && l.type === 'consumes') })),
       prep: steps.filter((s) => s.id !== lossAt?.id && !after.has(s.id)).map((s) => block(at.get(s.id), s)), loss,
       update: steps.filter((s) => after.has(s.id)).map((s) => block(at.get(s.id), s)), next: order.filter((o) => !o.loop).map((o) => ({ from: o.from, to: o.to })), loops: order.filter((o) => o.loop).map((o) => o.loop!),

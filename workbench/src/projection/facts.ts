@@ -40,5 +40,5 @@ export function flagOf(e: Entity | undefined): Flag {
   return e?.issues?.length || fs.some((f) => f.status === 'unknown') ? 'unknown' : null
 }
 /** 그림 안에 적을 사실. 짧은 것부터가 아니라 적힌 순서대로, 모르는 것과 긴 것은 뺀다. */
-export const shownFacts = (e: Entity | undefined, max: number, len = 60): { name: string; text: string }[] =>
-  Object.entries(e?.facts ?? {}).filter(([, f]) => f.status !== 'unknown').map(([name, f]) => ({ name, text: factText(f) })).filter((x) => x.text.length <= len).slice(0, max)
+export const shownFacts = (e: Entity | undefined, max: number, len = 60, only: (f: Fact) => boolean = () => true): { name: string; text: string }[] =>
+  Object.entries(e?.facts ?? {}).filter(([, f]) => f.status !== 'unknown' && only(f)).map(([name, f]) => ({ name, text: factText(f) })).filter((x) => x.text.length <= len).slice(0, max)
