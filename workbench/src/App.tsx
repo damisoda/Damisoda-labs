@@ -40,7 +40,7 @@ export function App({ q, saved }: { q: Query; saved: boolean }) {
   const [step, setStep] = useState<Entity | null>(null), [all, setAll] = useState(false)
   const main = useRef<HTMLElement>(null), now = useRef(sheet)
   now.current = sheet
-  const go = useCallback((h: Partial<Here>) => setHere((p) => { const n = { ...p, ...h }; if (write(n) !== location.hash) history.pushState(null, '', write(n)); return n }), [])
+  const go = useCallback((h: Partial<Here>) => setHere((p) => { const n = { ...p, ...h }; if (!saved && write(n) !== location.hash) history.pushState(null, '', write(n)); return n }), [saved])
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
 
   useEffect(() => { const f = () => setHere(read()); addEventListener('popstate', f); addEventListener('hashchange', f); return () => { removeEventListener('popstate', f); removeEventListener('hashchange', f) } }, [])
