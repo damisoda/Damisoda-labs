@@ -1,0 +1,60 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "system-model-items/0.1",
+ "title": "추적 항목 한 줄 (JSONL)",
+ "description": "실행 하나에서 항목 하나가 단계 하나를 지나간 기록. 항목이 논문인지 사진 쌍인지는 프로젝트가 item_type 으로 정한다.",
+ "type": "object",
+ "required": [
+  "run",
+  "item_type",
+  "item",
+  "in",
+  "out",
+  "basis"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "run": {
+   "type": "string"
+  },
+  "item_type": {
+   "type": "string"
+  },
+  "item": {
+   "type": "string"
+  },
+  "in": {
+   "type": [
+    "boolean",
+    "null"
+   ]
+  },
+  "out": {
+   "type": [
+    "boolean",
+    "null"
+   ],
+   "description": "null 은 확인하지 못함"
+  },
+  "rank": {
+   "type": "integer"
+  },
+  "values": {
+   "type": "object"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "basis": {
+   "enum": [
+    "runtime",
+    "rerun",
+    "calculated"
+   ]
+  },
+  "label": {
+   "type": "string",
+   "description": "사람이 읽는 이름. 항목이 처음 나오는 줄에만 적는다."
+  }
+ }
+}

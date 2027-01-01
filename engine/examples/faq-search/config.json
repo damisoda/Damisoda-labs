@@ -1,0 +1,4 @@
+{
+  "encoder": {"dim": 64, "ngram": 2},
+  "search": {"top_k": 5, "answer_threshold": 0.5}
+}
