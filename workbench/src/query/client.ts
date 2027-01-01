@@ -23,8 +23,8 @@ export function queryOver(call: Call): Query {
     return p as Promise<T>
   }
   return {
-    projects: () => ask('projects', {}),
-    overview: (project) => ask('system_overview', { project }),
+    projects: async () => (await ask<{ projects: Project[] }>('projects', {})).projects.filter((p) => p.built),
+    overview: (project) => ask('system_overview', { project, depth: 4 }),
     entity: (project, id) => ask('get_entity', { project, id, evidence: true }),
     trace: (project, id, view) => ask('trace', { project, id, view }),
     run: (project, run_id) => ask('get_run', { project, run_id }),

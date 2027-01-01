@@ -20,9 +20,9 @@ function flowText(line: Line, x0: number, y0: number, width: number): { at: Map<
 }
 
 /** 아래 줄의 말을 가로지르지 않고 내려갈 수 있는 자리 */
-function clear(at: Map<string, Spot>, p: Spot): number {
+function clear(at: Map<string, Spot>, p: Spot): number | null {
   const mid = p.x + p.w / 2, tries = Array.from({ length: Math.floor(p.w / 4) }, (_, i) => p.x + 4 + i * 4).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))
-  return tries.find((x) => ![...at.values()].some((q) => q.y > p.y && x > q.x - 2 && x < q.x + q.w + 15)) ?? mid
+  return tries.find((x) => ![...at.values()].some((q) => q.y > p.y && x > q.x - 2 && x < q.x + q.w + 15)) ?? null
 }
 export function SystemFigure({ v, pick, on }: { v: SystemView; pick: Pick; on: string | null }) {
   const L = v.callers.length ? 176 : 0, R = v.used.length ? 196 : 0
@@ -34,7 +34,7 @@ export function SystemFigure({ v, pick, on }: { v: SystemView; pick: Pick; on: s
   const over = v.wires.filter((w) => v.callers.some((p) => p.id === w.from) && v.used.some((p) => p.id === w.to)), lift = over.length ? 14 + over.length * 8 : 0
   let y = 6 + lift
   const cards = new Map<string, Card>(), frames: { part: Part | null; y: number; h: number; trains: boolean }[] = []
-  const boxes: { id: string; name: string; files: SystemView['supplies'][number]['files']; x: number; y: number; w: number; h: number; to: { x: number; y: number }[] }[] = []
+  const boxes: { id: string; name: string; files: SystemView['supplies'][number]['files']; x: number; y: number; w: number; h: number; to: { x: number; y: number; via: number | null }[] }[] = []
   const place = (f: (typeof serve)[number], trains: boolean) => {
     const top = y
     y += f.part || trains ? 36 : 12
@@ -45,7 +45,7 @@ export function SystemFigure({ v, pick, on }: { v: SystemView; pick: Pick; on: s
       const mine = new Map<string, (typeof boxes)[number]>()
       for (const s of v.supplies.filter((q) => q.line === line.id)) {
         const p = t.at.get(s.step)!, b = mine.get(s.model) ?? { id: s.model, name: s.modelName, files: s.files, x: p.x, y: 0, w: 0, h: 0, to: [] }
-        b.to.push({ x: clear(t.at, p), y: p.y + 20 }); mine.set(s.model, b)
+        const free = clear(t.at, p); b.to.push({ x: free ?? p.x + 12, y: p.y + 20, via: free === null ? x + src + 4 : null }); mine.set(s.model, b)
       }
       if (mine.size) {
         y += 22
@@ -63,9 +63,9 @@ export function SystemFigure({ v, pick, on }: { v: SystemView; pick: Pick; on: s
     frames.push({ part: f.part, y: top, h: y - top, trains }); y += 26
   }
   serve.forEach((f) => place(f, false)); train.forEach((f) => place(f, true))
-  const H = Math.max(y - 20, lift + 10 + Math.max(v.callers.length, v.used.length) * 74)
+  const H = Math.max(y - 20, lift + 10 + Math.max(v.callers.length, v.used.length) * 82)
   const side = new Map<string, { x: number; y: number; w: number; h: number }>()
-  const put = (ps: Part[], x: number, w: number) => ps.forEach((p, i) => side.set(p.id, { x, y: 10 + lift + i * 74, w, h: 60 }))
+  const put = (ps: Part[], x: number, w: number) => ps.forEach((p, i) => side.set(p.id, { x, y: 10 + lift + i * 82, w, h: 68 }))
   put(v.callers, 0, 146); put(v.used, W - 164, 164)
   const frameY = (id: string) => { const f = frames.find((q) => q.part?.id === id); return f ? f.y + 18 : null }
   const wireAt = new Map<string, number>()
@@ -82,6 +82,7 @@ export function SystemFigure({ v, pick, on }: { v: SystemView; pick: Pick; on: s
         if (ay === null || by === null) return null
         const n = wireAt.get(w.to) ?? 0; wireAt.set(w.to, n + 1)
         const x1 = a ? a.x + a.w : fx + fw, x2 = b ? b.x : fx, y2 = by + n * 9 - 4
+        if (a && b && a.x === b.x) { const down = b.y > a.y; return <Arrow key={w.from + w.to} d={`M${a.x + 24} ${down ? a.y + a.h : a.y}V${down ? b.y - 2 : b.y + b.h + 2}`} /> }
         if (a && b) { const k = over.indexOf(w), first = b.y < 20 + lift; return <Arrow key={w.from + w.to} d={`M${a.x + a.w - 20 - k * 10} ${a.y}V${4 + k * 8}H${first ? b.x + 40 + k * 10 : W - 2}${first ? `V${b.y + 1}` : `V${b.y + 30}H${b.x + b.w + 1}`}`} /> }
         return <Arrow key={w.from + w.to} d={`M${x1} ${ay}H${(x1 + x2) / 2 + n * 5}V${y2}H${x2 - 2}`} />
       })}
@@ -94,12 +95,12 @@ export function SystemFigure({ v, pick, on }: { v: SystemView; pick: Pick; on: s
         {c.line.sources.map((s, i) => <G key={s.id} id={s.id} label={s.name} pick={pick} on={on === s.id}><rect x={c.x + 10} y={c.y + 37 + i * 22} width={SRC - 22} height="21" rx="3" className="wash" /><DataMark x={c.x + 14} y={c.y + 41 + i * 22} kind={s.kind} /><T x={c.x + 33} y={c.y + 52 + i * 22} c="d">{wrap(s.name, SRC - 50, 12.5, 1)[0]}</T></G>)}
         {c.line.sources.length > 0 && c.line.words.length > 0 && <Arrow c="data" d={`M${c.x + SRC - 10} ${c.y + 48}H${c.x + SRC + 8}`} />}
         {c.line.words.map((w, i) => { const p = c.at.get(w.id)!, next = c.line.words[i + 1] && c.at.get(c.line.words[i + 1]!.id)
-          return <g key={w.id}><G id={w.id} label={w.name} pick={pick} on={on === w.id}><rect x={p.x} y={p.y - 2} width={p.w} height="22" rx="3" className={`word ${w.model ? 'learn' : w.objective ? 'goal' : ''}`} /><T x={p.x + 6} y={p.y + 13.5} c="w">{w.name}</T></G>
+          return <g key={w.id}><G id={w.id} label={w.name} pick={pick} on={on === w.id}><rect x={p.x} y={p.y - 2} width={p.w} height="22" rx="3" className={`word ${w.models.length ? 'learn' : w.objective ? 'goal' : ''}`} /><T x={p.x + 6} y={p.y + 13.5} c="w">{w.name}</T></G>
             {w.row && <T x={c.x + (c.line.sources.length ? SRC : 0) + 14} y={p.y + 13.5} c="s">{w.row}</T>}
             {next && c.line.words[i + 1]!.joined && <path d={`M${p.x + p.w + 7} ${p.y + 5}l5 4-5 4`} className="tick" />}</g> })}
       </g>)}
       {boxes.map((b) => <g key={b.id + b.y}>
-        {b.to.map((p, i) => <Arrow key={i} c="learn" d={`M${Math.max(b.x + 10, Math.min(p.x, b.x + b.w - 10))} ${b.y}${p.x < b.x + 10 || p.x > b.x + b.w - 10 ? `V${b.y - 10}H${p.x}` : ''}V${p.y + 2}`} />)}
+        {b.to.map((p, i) => <Arrow key={i} c="learn" d={p.via !== null ? `M${b.x + 14} ${b.y}V${b.y - 10}H${p.via}V${p.y + 6}H${p.x}V${p.y + 1}` : `M${Math.max(b.x + 10, Math.min(p.x, b.x + b.w - 10))} ${b.y}${p.x < b.x + 10 || p.x > b.x + b.w - 10 ? `V${b.y - 10}H${p.x}` : ''}V${p.y + 2}`} />)}
         {b.files.map((f, i) => { const c = f.by && cards.get(f.by); return c ? <Arrow key={f.id} c="learn" d={`M${b.x + b.w - 14 - i * 12} ${c.y}V${b.y + b.h + 2}`} /> : null })}
         <G id={b.id} label={`${b.name}, 모델`} pick={pick} on={on === b.id}><rect x={b.x} y={b.y} width={b.w} height={b.h} rx="5" className="box learn" /><T x={b.x + 12} y={b.y + 20} c="t3">{b.name}</T></G>
         {b.files.length ? b.files.map((f, i) => <G key={f.id} id={f.id} label={f.name} pick={pick} on={on === f.id}><rect x={b.x + 6} y={b.y + 26 + i * 19} width={b.w - 12} height="18" rx="3" className="wash" /><rect x={b.x + 13} y={b.y + 31 + i * 19} width="8" height="8" className="chip" /><T x={b.x + 28} y={b.y + 39 + i * 19} c="s">{f.name}{f.by ? '' : ' · 만든 학습 기록 없음'}</T></G>) : <T x={b.x + 12} y={b.y + 39} c="s">파일 기록 없음</T>}

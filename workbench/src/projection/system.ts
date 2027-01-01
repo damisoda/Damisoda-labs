@@ -1,18 +1,18 @@
 // 전체 구성 그림: 어디서 무엇이 돌고, 학습이 만든 파일이 어느 단계로 들어가는지
 import type { Entity, Id, Overview, Tree } from '../query/types'
 import type { Query } from '../query/client'
-import { flagOf, shownFacts, typeOf, type Flag } from './facts'
+import { flagOf, typeOf, type Flag } from './facts'
 import { layoutFlow } from './flow'
 import { below, gather } from './process'
 
-export interface Word { id: Id; name: string; model: Id | null; objective: boolean; /** 이 말 앞에 화살표를 놓는가. 순서가 적혀 있을 때만 */ joined: boolean; /** 새 줄의 첫 말이면, 그 줄로 들어오는 조건 */ row: string | null }
+export interface Word { id: Id; name: string; models: Id[]; objective: boolean; /** 이 말 앞에 화살표를 놓는가. 순서가 적혀 있을 때만 */ joined: boolean; /** 새 줄의 첫 말이면, 그 줄로 들어오는 조건 */ row: string | null }
 export interface Line { id: Id; name: string; words: Word[]; sources: { id: Id; name: string; kind: string }[]; trains: boolean; flag: Flag }
 export interface Part { id: Id; name: string; kind: string; tech: string; flag: Flag }
 export interface Frame { part: Part | null; lines: Line[] }
 export interface Wire { from: Id; to: Id; role: string }
 /** 학습에서 추론으로 가는 길 하나 */
 export interface Supply { model: Id; modelName: string; step: Id; line: Id; files: { id: Id; name: string; by: Id | null }[] }
-export interface SystemView { frames: Frame[]; callers: Part[]; used: Part[]; wires: Wire[]; supplies: Supply[]; coverage: string }
+export interface SystemView { frames: Frame[]; callers: Part[]; used: Part[]; wires: Wire[]; supplies: Supply[]; coverage: Overview['coverage'] }
 
 const walk = (t: Tree): Tree[] => [t, ...(t.children ?? []).flatMap(walk)]
 
@@ -49,7 +49,7 @@ export function buildSystem(o: Overview, at: Map<Id, Entity>): SystemView {
       id: t.id, name: t.name, sources, flag: flagOf(e), trains: ids.some((i) => ['objective', 'optimize'].includes(at.get(i)?.kind ?? '')),
       words: (sorted.length ? sorted : []).map((s, i) => {
         const sub = [s.id, ...below(s)], objective = at.get(s.id)?.kind === 'objective'
-        return { id: s.id, name: s.name, objective, joined: joined(i), row: row(i), model: objective ? null : sub.flatMap((i) => out(i, 'uses')).find((l) => typeOf(l.id) === 'model')?.id ?? null }
+        return { id: s.id, name: s.name, objective, joined: joined(i), row: row(i), models: objective ? [] : [...new Set(sub.flatMap((i) => out(i, 'uses')).filter((l) => typeOf(l.id) === 'model').map((l) => l.id))] }
       }),
     }
   }
@@ -65,7 +65,7 @@ export function buildSystem(o: Overview, at: Map<Id, Entity>): SystemView {
   }
   const part = (t: { id: Id; name: string }): Part => {
     const e = at.get(t.id)
-    return { id: t.id, name: t.name, kind: e?.kind ?? '', tech: shownFacts(e, 9, 60).filter((f) => f.name === 'tech').map((f) => f.text).join(''), flag: flagOf(e) }
+    return { id: t.id, name: t.name, kind: e?.kind ?? '', tech: Object.values(e?.facts ?? {}).filter((f) => typeof f.value === 'string' && (f.status === 'verified' || f.status === 'located') && f.value.length <= 28).slice(0, 2).map((f) => String(f.value)).join(' · '), flag: flagOf(e) }
   }
   o.tree.forEach(visit)
   const free = o.tree.filter((t) => typeOf(t.id) === 'operation' && !placed.has(t.id)).map(line)
@@ -82,9 +82,9 @@ export function buildSystem(o: Overview, at: Map<Id, Entity>): SystemView {
   const calls = (t: Tree) => list.some((w) => w.from === t.id)
   const callers = parts.filter((t) => calls(t) || !list.some((w) => w.to === t.id)).map(part)
   const used = parts.filter((t) => !callers.some((c) => c.id === t.id) && !big.has(t.id)).map(part)
-  const supplies = frames.flatMap((f) => f.lines).flatMap((l) => l.words.filter((w) => w.model).map((w): Supply => ({
-    model: w.model!, modelName: at.get(w.model!)?.name ?? w.model!, step: w.id, line: l.id,
-    files: out(w.model!, 'loads').filter((x) => typeOf(x.id) === 'artifact').map((x) => {
+  const supplies = frames.flatMap((f) => f.lines).flatMap((l) => l.words.flatMap((w) => w.models.map((model) => ({ id: w.id, model }))).map((w): Supply => ({
+    model: w.model, modelName: at.get(w.model)?.name ?? w.model, step: w.id, line: l.id,
+    files: out(w.model, 'loads').filter((x) => typeOf(x.id) === 'artifact').map((x) => {
       const by = runs.find((r) => (r.links ?? []).some((k) => k.dir === 'out' && k.type === 'generated' && k.id === x.id))
       const def = by?.links?.find((k) => k.dir === 'out' && k.type === 'instance_of')?.id ?? null
       return { id: x.id, name: at.get(x.id)?.name ?? x.id, by: def }

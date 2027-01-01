@@ -1,7 +1,7 @@
 // 학습 그림: 모델에서 시작해 파일, 그 파일을 만든 학습, 목적함수까지. 관계가 없으면 그 자리는 비운다.
 import type { Comp, Entity, Id, Port, Trace } from '../query/types'
 import type { Query } from '../query/client'
-import { shownFacts, typeOf } from './facts'
+import { factText, shownFacts, typeOf } from './facts'
 import { gather } from './process'
 
 export interface File { id: Id; name: string; kind: string; role: string; madeBy: Id | null; closed: boolean }
@@ -59,7 +59,7 @@ export function buildLearning(modelId: Id, t: Trace, at: Map<Id, Entity>): Learn
   const after = new Set<Id>()
   const go = (i: Id): void => { for (const o of order) if (o.from === i && !o.loop && !after.has(o.to)) { after.add(o.to); go(o.to) } }
   if (lossAt) go(lossAt.id)
-  const loss = lossAt ? { ...block(at.get(lossAt.id), lossAt), ports: lossAt.ports ?? [], expr: lossAt.expr?.text ?? null } : null
+  const loss = lossAt ? { ...block(at.get(lossAt.id), lossAt), ports: lossAt.ports ?? [], expr: lossAt.expr ? factText(lossAt.expr) : null } : null
   const ids = new Set([...(run?.links ?? []), ...steps.flatMap((s) => at.get(s.id)?.links ?? [])].filter((l) => l.dir === 'out' && (l.type === 'used' || l.type === 'consumes') && typeOf(l.id) === 'data').map((l) => l.id))
   return {
     model, files, evals, usedBy, why: null,

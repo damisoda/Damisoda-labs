@@ -19,7 +19,7 @@ export function ModelFigure({ tensor, learn, pick, on }: { tensor: TensorView | 
   }
   function cells(list: Cell[], y0: number, cont: boolean): number {
     const mid = y0 + 44, n = list.length
-    const first = list[0]!.takes, inW = first.length ? Math.max(...first.map((p) => tensorSize(p).w), 64) + 18 : cont ? 18 : 0
+    const first = list[0]!.takes, inW = first.length ? Math.max(...first.map((p) => Math.max(tensorSize(p).w, textWidth(shapeText(p), 12, true))), 64) + 24 : cont ? 18 : 0
     const outW = list.map((c) => Math.max(...c.gives.map((p) => tensorSize(p).w), 52)), cw = Math.min(330, (W - inW - outW.reduce((a, b) => a + b + 38, 0)) / n)
     let x = 0, deep = y0
     const col = (ps: Port[], px: number, tone: string) => { const max = ps.length > 2 ? 30 : 62, hs = ps.map((p) => Math.max(tensorSize(p, max).h, 14) + 38), all = hs.reduce((a, b) => a + b, 0); let ty = Math.max(y0 - 8, mid - all / 2 + 6)
@@ -97,16 +97,18 @@ export function ModelFigure({ tensor, learn, pick, on }: { tensor: TensorView | 
     k.push(<G key={ls.id} id={ls.id} label={ls.name} pick={pick} on={on === ls.id}><rect x={lx} y={y1} width={lw} height={lh} rx="5" className="box goal" /><Lines x={lx + 15} y={y1 + 25} lines={nm} gap={18} c="t1" />
       {(() => { let x = lx + 15; const py = y1 + 22 + nm.length * 18; const draw = (p: Port, tone: string, tag: string) => { const s = tensorSize(p, 46), w = Math.max(s.w, textWidth(`${p.name} ${shapeText(p)}`, 12, true), textWidth(tag, 12)) + 22, here = x; x += w
         return <g key={p.name}><Tensor x={here} y={py} p={p} tone={tone} max={46} /><T x={here} y={py + s.h + 15} c="m2">{p.name} <tspan className="m">{shapeText(p)}</tspan></T><T x={here} y={py + s.h + 29} c={`s ${tone}`}>{tag}</T></g> }
-        return [...pred.map((p) => draw(p, 'learn', '예측')), ...goal.map((p) => draw(p, 'goal', { target: '정답', mask: '가림', reference: '참조' }[p.role!] ?? '')), ...other.map((p) => draw(p, 'plain', p.dir === 'const' ? '안에서 만든 값' : ''))] })()}
+        return [...pred.map((p) => draw(p, 'learn', '예측')), ...goal.map((p) => draw(p, 'goal', ({ target: '정답', mask: '가림', reference: '참조' }[p.role!] ?? '') + (p.dir === 'const' ? ', 안에서 만듦' : ''))), ...other.map((p) => draw(p, 'plain', p.dir === 'const' ? '안에서 만든 값' : ''))] })()}
       <Lines x={lx + 15} y={y1 + 44 + nm.length * 18 + inH} lines={expr} gap={18} c="x" /><Lines x={lx + 15} y={y1 + 46 + nm.length * 18 + inH + expr.length * 18} lines={ls.facts.map((f) => wrap(`${f.name}: ${f.text}`, lw - 30, 12, 1)[0]!)} c="s" /></G>)
-    if (other.some((p) => p.dir !== 'const')) k.push(<T key="nr" x={lx} y={y1 + lh + 17} c="s">어느 값이 예측이고 정답인지 적혀 있지 않습니다.</T>)
+    if (!pred.length && !goal.length && other.length) k.push(<T key="nr" x={lx} y={y1 + lh + 17} c="s">어느 값이 예측이고 정답인지 적혀 있지 않습니다.</T>)
     // 모델
     k.push(<G key="m2" id={l.model.id} label={l.model.name} pick={pick} on={on === l.model.id}><rect x={mx} y={mid - 36} width={mw} height="72" rx="5" className="box learn" /><Lines x={mx + 14} y={mid - 12} lines={wrap(l.model.name, mw - 26, 14, 2)} gap={17} c="t2" /><T x={mx + 14} y={mid + 24} c="s">{learned(l)}</T></G>)
     k.push(<Arrow key="mp" c="learn" d={`M${mx + mw} ${mid}H${lx - 2}`} />, <T key="mpt" x={(mx + mw + lx) / 2} y={mid - 8} mid c="w p">{pred.length ? `예측 ${pred.map((p) => p.name).join(', ')}` : '모델의 출력'}</T>)
     if (prep.length) {
       const sx = lastX + bw / 2, ly = rowB + 30
       k.push(<Arrow key="in" c="data" d={`M${sx - 20} ${top + ph}V${ly - 8}H${mx + mw / 2}V${mid - 38}`} />, <T key="int" x={mx + mw / 2 + 8} y={ly + 8} c="d">입력</T>)
-      if (goal.length) { const gx = lx + Math.min(lw - 40, 250); k.push(<Arrow key="go" c="goal" d={`M${sx} ${top + ph}V${ly + 2}H${gx}V${y1 - 2}`} />, <T key="got" x={gx + 8} y={ly + 20} c="w goal">정답 {goal.filter((p) => p.role !== 'mask').map((p) => p.name).join(', ')}</T>) }
+      // 손실이 안에서 만드는 정답은 준비 단계에서 오지 않는다
+      const given = goal.filter((p) => p.role === 'target' && p.dir !== 'const')
+      if (given.length) { const gx = lx + Math.min(lw - 40, 250); k.push(<Arrow key="go" c="goal" d={`M${sx} ${top + ph}V${ly + 2}H${gx}V${y1 - 2}`} />, <T key="got" x={gx + 8} y={ly + 20} c="w goal">정답 {given.map((p) => p.name).join(', ')}</T>) }
     }
     // 갱신
     let uy = y1

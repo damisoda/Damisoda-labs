@@ -9,7 +9,7 @@ export const STATUS: Record<string, string> = {
   unknown: '모름', conflict: '충돌', stale: '오래됨', review_required: '다시 확인 필요',
 }
 export const KIND: Record<string, string> = {
-  system: '시스템', service: '서비스', module: '모듈', store: '저장소', external: '외부 서비스', pipeline: '처리 과정', compute: '연산', decision: '판단', objective: '목적함수',
+  system: '시스템', client: '클라이언트', service: '서비스', module: '모듈', store: '저장소', external: '외부 서비스', pipeline: '처리 과정', compute: '연산', decision: '판단', objective: '목적함수',
   optimize: '최적화', io: '입출력', external_call: '외부 호출', value: '중간 데이터', dataset: '데이터셋', checkpoint: '체크포인트', adapter: '어댑터', index: '색인', report: '보고서', file: '파일',
   inference: '추론 실행', training: '학습 실행', evaluation: '평가 실행', build: '만들기 실행', step: '실행 단계',
 }
@@ -34,7 +34,7 @@ export function factText(f: Fact): string {
 /** 눈에 띄어야 하는 상태만. 나머지는 골랐을 때 오른쪽에서 보인다. */
 export type Flag = 'conflict' | 'unknown' | 'stale' | null
 export function flagOf(e: Entity | undefined): Flag {
-  const fs = Object.values(e?.facts ?? {})
+  const fs = [...Object.values(e?.facts ?? {}), ...(e?.computation?.expr ? [e.computation.expr] : [])]
   if (fs.some((f) => f.status === 'conflict')) return 'conflict'
   if (fs.some((f) => f.freshness === 'stale' || f.freshness === 'review_required' || f.status === 'stale' || f.status === 'review_required')) return 'stale'
   return e?.issues?.length || fs.some((f) => f.status === 'unknown') ? 'unknown' : null

@@ -16,8 +16,8 @@ export function ProcessFigure({ v, pick, on, run, item, onItem, all }: { v: Proc
   const ranHere = run && spots.some((s) => run.ran.has(s.id))
   const body = (s: Stage) => {
     const name = wrap(s.name, bw - 18, 13.5, 4), inner = s.inner.slice(0, 5).map((i) => wrap(i.name, bw - 24, 12, 2))
-    const facts = s.facts.flatMap((q) => wrap(`${q.name} ${q.text}`, bw - 18, 12, 2, true)), models = s.models.flatMap((m) => wrap(m.name, bw - 22, 12, 2).slice(0, 2)).reverse()
-    return { name, inner, facts, models, more: s.inner.length - inner.length, h: 16 + name.length * 17 + (inner.reduce((a, l) => a + l.length, 0) + facts.length) * 16 + (inner.length || facts.length ? 6 : 0) + models.length * 21 + (ranHere ? 24 : 0) + 4 }
+    const facts = s.facts.flatMap((q) => wrap(`${q.name} ${q.text}`, bw - 18, 12, 2, true)), models = s.models.map((m) => wrap(m.name, bw - 26, 12, 2))
+    return { name, inner, facts, models, more: s.inner.length - inner.length, h: 16 + name.length * 17 + (inner.reduce((a, l) => a + l.length, 0) + facts.length) * 16 + (inner.length || facts.length ? 6 : 0) + models.reduce((a, m) => a + m.length * 15 + 6, 0) + (ranHere ? 24 : 0) + 4 }
   }
   const view = new Map(spots.map((s) => [s.id, body(v.stages.get(s.id)!)]))
   const rows = (b: ReturnType<typeof body>) => b.inner.reduce((a, l) => a + l.length, 0)
@@ -72,8 +72,8 @@ export function ProcessFigure({ v, pick, on, run, item, onItem, all }: { v: Proc
             <Lines x={x + 10} y={y + 21} lines={b.name} gap={17} c="t2" /><Flagged x={x + bw - 4} y={y - 9} flag={g.flag} />
             {b.inner.map((n, i) => { const iy = ty + 16 * b.inner.slice(0, i).reduce((a, l) => a + l.length, 0); return <g key={i}><path d={`M${x + 10} ${iy + 4}h5`} className="tick" /><Lines x={x + 19} y={iy + 8} lines={n} c="s" />{i === b.inner.length - 1 && b.more > 0 && <T x={x + bw - 8} y={iy + 8 + (n.length - 1) * 16} end c="s halo">외 {b.more}</T>}</g> })}
             {(() => { ty += rows(b) * 16; return null })()}<Lines x={x + 10} y={ty + 8} lines={b.facts} c="m" />
-            {b.models.map((m, i) => <g key={m}><rect x={x + 7} y={y + h - 25 - (ranHere ? 22 : 0) - i * 21} width={bw - 14} height="18" rx="3" className="tag" /><T x={x + 13} y={y + h - 12 - (ranHere ? 22 : 0) - i * 21} c="p">{m}</T></g>)}
-            {ranHere && <><rect x={x + 7} y={y + h - 8} width={bw - 14} height="3" className="track" />{r && <rect x={x + 7} y={y + h - 8} width={Math.max(2, ((bw - 14) * r.ms) / run.total)} height="3" className="bar" />}<T x={x + 8} y={y + h - 12} c="m">{r ? ms(r.ms) + (r.times > 1 ? ` · ${r.times}번` : '') : '돌지 않음'}</T></>}
+            {b.models.map((m, i) => { const up = b.models.slice(i).reduce((t, q) => t + q.length * 15 + 6, 0), my = y + h - 4 - up - (ranHere ? 22 : 0); return <g key={i}><rect x={x + 7} y={my} width={bw - 14} height={m.length * 15 + 3} rx="3" className="tag" /><Lines x={x + 13} y={my + 13} lines={m} gap={15} c="p" /></g> })}
+            {ranHere && <><rect x={x + 7} y={y + h - 8} width={bw - 14} height="3" className="track" />{r?.ms != null && run.total > 0 && <rect x={x + 7} y={y + h - 8} width={Math.max(2, ((bw - 14) * r.ms) / run.total)} height="3" className="bar" />}<T x={x + 8} y={y + h - 12} c="m">{r ? (r.ms === null ? '시간 기록 안 됨' : ms(r.ms)) + (r.times > 1 ? ` · ${r.times}번` : '') : '돌지 않음'}</T></>}
           </G></g> })}
       {items.length > 0 && <Paths {...{ items, item, onItem, C, y0: H0 + 52, run: run!, ids: f.spots.map((s) => s.id) }} />}
     </svg>
@@ -89,7 +89,7 @@ function Paths({ items, item, onItem, C, y0, run, ids }: { items: [string, RunVi
   const lastCol = cols[cols.length - 1]!, drawn = items.map(([id, v]) => ({ id, v, q: line(v) })), me = drawn.find((d) => d.id === item)
   return <g>
     <T x={0} y={y0 - 26} c="t3">항목이 지나간 길<tspan className="s" dx="8">선 하나가 항목 하나. 높이가 순위이고, 끊긴 곳에서 빠졌습니다.</tspan></T>
-    {[1, Math.round(max / 8), max].map((r) => <T key={r} x={C(cols[0]!) - 52} y={ry(r) + 4} c="s" end>{r}위</T>)}
+    {[...new Set([1, Math.round(max / 8), max])].map((r) => <T key={r} x={C(cols[0]!) - 52} y={ry(r) + 4} c="s" end>{r}위</T>)}
     {cols.map((c) => <g key={c}><path d={`M${C(c)} ${y0 - 6}V${y0 + 156}`} className="axis" /><T x={C(c)} y={y0 + 174} mid c="m">{run.counts.get(c)}개</T></g>)}
     {drawn.map((d) => <path key={d.id} d={path(d.q)} className={`path ${d.v.path.get(lastCol)?.out ? 'kept' : ''}`} />)}
     {drawn.map((d) => <path key={d.id} d={path(d.q)} className="path-hit" onClick={() => onItem(d.id)}><title>{d.v.label}</title></path>)}

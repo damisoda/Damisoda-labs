@@ -1,5 +1,6 @@
 // 연산 그림: 적혀 있는 포트와 식만으로 텐서가 바뀌는 길을 만든다
 import type { Comp, Entity, Id, Port } from '../query/types'
+import { factText } from './facts'
 
 export interface Cell { id: Id; name: string; expr: { text: string; status: string } | null; takes: Port[]; params: Port[]; consts: Port[]; gives: Port[] }
 export interface TensorView { id: Id; name: string; cells: Cell[]; artifacts: Id[] }
@@ -7,7 +8,7 @@ export interface TensorView { id: Id; name: string; cells: Cell[]; artifacts: Id
 export const artifactOf = (p: Port): Id | null => (p.tensor?.startsWith('artifact:') ? p.tensor.split('#')[0]! : null)
 const cellOf = (c: Comp): Cell => {
   const of = (d: string) => (c.ports ?? []).filter((p) => p.dir === d)
-  return { id: c.id, name: c.name, expr: c.expr ?? null, takes: of('in'), params: of('param'), consts: [...of('const'), ...of('state')], gives: of('out') }
+  return { id: c.id, name: c.name, expr: c.expr ? { text: factText(c.expr), status: c.expr.status } : null, takes: of('in'), params: of('param'), consts: [...of('const'), ...of('state')], gives: of('out') }
 }
 export function tensorView(e: Entity): TensorView | null {
   const c = e.computation
