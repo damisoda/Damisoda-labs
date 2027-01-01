@@ -91,3 +91,7 @@ dlabs --workspace /경로/dlabs.yaml mcp
 ```
 
 `system_overview`, `find`, `get_entity`, `trace`, `get_run`, `compare` 여섯 개이고 모두 읽기 전용이다.
+
+## 기본값과 실제로 쓴 값
+
+코드의 인자에서 읽은 값(`train @ arg:--lr`)에는 `code_default` 표시가 붙습니다. 학습 실행을 조회하면 `settings` 가 기본값과 다른 값, 그 실행에 적혀 있지 않은 값을 따로 알려 줍니다. 적혀 있지 않은 설정을 기본값으로 썼다고 읽으면 안 됩니다.

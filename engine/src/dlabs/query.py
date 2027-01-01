@@ -64,6 +64,10 @@ def _pick(node: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
     return {k: node[k] for k in keys if k in node}
 
 
+def _is_default(claim: dict[str, Any]) -> bool:
+    return "value" in claim and claim.get("pointer", "").startswith("arg:")
+
+
 class Engine:
     def __init__(self, workspace: Workspace):
         self.workspace = workspace
@@ -192,9 +196,31 @@ class Engine:
             answer["closed"] = e.get("closed", [])
         if evidence:
             answer["evidence"] = [self._where(s, c) for c in e["evidence"]]
+        if e["type"] == "run" and (settings := self._settings(s, id)):
+            answer["settings"] = settings
         if found := self._issues(s, {id}):
             answer["issues"] = found
         return answer
+
+    def _settings(self, s: Snapshot, run: str) -> Answer:
+        """코드의 기본값과 이 실행의 값을 견준다. 실행에 없는 설정은 기본값을 썼다고 말하지 않는다."""
+        recorded = s.entities[run].get("facts", {})
+        answer: Answer = {"differs_from_default": {}, "not_declared_for_run": {}}
+        for r in s.out[run]:
+            if r["type"] != "instance_of" or r["to"] not in s.entities:
+                continue
+            for name, claims in s.entities[r["to"]].get("facts", {}).items():
+                if not _is_default(claims[0]):
+                    continue
+                default = claims[0]["value"]
+                if name not in recorded:
+                    answer["not_declared_for_run"][name] = {"code_default": default}
+                elif any("value" in c and c["value"] != default for c in recorded[name]):
+                    answer["differs_from_default"][name] = {
+                        "code_default": default,
+                        "run": [c["value"] for c in recorded[name] if "value" in c],
+                    }
+        return {k: v for k, v in answer.items() if v}
 
     def trace(
         self, project: str, id: str, view: View, depth: int = 4, snapshot: str | None = None, limit: int = 60
@@ -377,6 +403,8 @@ class Engine:
         answer: Answer = {"status": state, "freshness": freshness(claims)}
         one = len(claims) == 1
         answer |= _pick(claims[0], keep) if one else {"claims": [_pick(c, keep) | {"strength": strength(c)} for c in claims]}
+        if any(_is_default(c) for c in claims):
+            answer["code_default"] = True
         detail = [c["freshness"] for c in claims if c.get("freshness", {}).get("state") in ("stale", "review_required")]
         if detail:
             answer["changed"] = [_pick(d, ("state", "why", "found")) for d in detail]

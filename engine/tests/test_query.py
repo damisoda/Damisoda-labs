@@ -138,3 +138,14 @@ def test_mcp_over_stdio_gives_the_same_answers(ready):
             assert bad.is_error and "operation:rank.score" in bad.content[0].text
 
     asyncio.run(run())
+
+
+def test_a_code_default_is_not_shown_as_the_value_a_run_used(lab):
+    lab.edit("system-model/manifest.yaml", "      epochs: {read: 'record[training_record] @ args.epochs'}\n", "")
+    lab.edit("system-model/manifest.yaml", "lr: {read: 'record[training_record] @ args.lr'}", "lr: {value: 0.7, at: 'record[training_record] @ args'}")
+    lab.save()
+    definition = lab.engine().get_entity(P, "operation:train")["facts"]
+    run = lab.engine().get_entity(P, "run:train-seed0")
+    assert definition["lr"]["code_default"] and "code_default" not in run["facts"]["lr"]
+    assert run["settings"]["differs_from_default"]["lr"]["run"] == [0.7]
+    assert list(run["settings"]["not_declared_for_run"]) == ["epochs"]
