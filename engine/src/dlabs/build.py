@@ -178,6 +178,40 @@ def verify(doc: dict[str, Any], ctx: Context, lock: Lock) -> Lock:
     return now
 
 
+def _keys(node: Any) -> dict[str, Any]:
+    """JSON 안의 모든 이름과 값. 같은 이름이 여럿이면 먼저 나온 것."""
+    out: dict[str, Any] = {}
+    for key, value in node.items() if isinstance(node, dict) else []:
+        out.setdefault(str(key).replace("-", "_"), value)
+        out = {**_keys(value), **out}
+    return out
+
+
+def unread_records(doc: dict[str, Any], ctx: Context) -> list[str]:
+    """정의가 인자로 받는 설정이 실행 기록 파일에 있는데 그 실행의 사실로 옮기지 않은 것.
+
+    "기록되지 않음" 은 근거 글자로 대조할 수 없어 잘못 적기 쉽다. 찾을 수 있는 것만이라도 알린다.
+    """
+    sources = {s["id"]: s for s in doc["sources"]}
+    entities = {e["id"]: e for e in doc["entities"]}
+    out = []
+    for link in (r for r in doc["relations"] if r["type"] == "instance_of"):
+        run, definition = entities.get(link["from"], {}), entities.get(link["to"], {})
+        claims = [c for cs in [run.get("evidence", []), *run.get("facts", {}).values()] for c in cs]
+        have = {c.get("pointer", "").rpartition(".")[2].replace("-", "_") for c in claims}
+        for sid in sorted({c["source"] for c in claims if "source" in c}):
+            source = sources.get(sid, {})
+            if not source.get("path", "").endswith(".json") or source.get("missing"):
+                continue
+            text = ctx.file(source["path"]).read_text("utf-8") if source["kind"] == "file" else ctx.text(source["repo"], source["path"])
+            recorded = _keys(json.loads(text))
+            for facts in definition.get("facts", {}).values():
+                name = facts[0].get("pointer", "").removeprefix("arg:--").replace("-", "_")
+                if facts[0].get("pointer", "").startswith("arg:") and name in recorded and name not in have:
+                    out.append(f"{run['id']}: 기록 파일에 {name} = {json.dumps(recorded[name])[:40]} 이 있는데 표현에 없다 ({source['path']})")
+    return out
+
+
 def read_lock(project: Project) -> tuple[Lock, str | None]:
     if not project.lock.is_file():
         return {}, None
@@ -221,6 +255,7 @@ def build(project: Project, revision: str | None = None, lock: Lock | None = Non
         collector = load_collector(path)
         if hasattr(collector, "collect"):
             _merge(raw, collector.collect(ctx), path.name)
+    declared = digest(json.dumps(raw, ensure_ascii=False, sort_keys=True, default=str))
     doc = manifest.expand(raw)
     now = verify(doc, ctx, read_lock(project)[0] if lock is None else lock)
     content = _content({"project": raw["project"], **doc})
@@ -230,6 +265,7 @@ def build(project: Project, revision: str | None = None, lock: Lock | None = Non
     snapshot = {
         "id": f"{project.id}@{mark}.{content[:8]}",
         "content": content,
+        "declared": declared,
         "repos": [{"id": rid, "commit": t.commit, "dirty": t.dirty} for rid, t in ctx.trees.items()],
         "made_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
         "coverage": {k: coverage[k] for k in ("covers", "not_covered") if k in coverage},

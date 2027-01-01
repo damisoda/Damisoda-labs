@@ -334,6 +334,8 @@ class Engine:
             "changed": changed,
             "relations_added": [edge(t) for t in sorted(rows(b) - rows(a))],
             "relations_removed": [edge(t) for t in sorted(rows(a) - rows(b))],
+            # 거짓이면 더해진 것이 새로 생긴 것인지, 전에는 적지 않았던 것인지 이 답만으로는 모른다
+            "same_declaration": a.doc["snapshot"].get("declared") == b.doc["snapshot"].get("declared", ""),
             "same_coverage": a.doc["snapshot"]["coverage"] == b.doc["snapshot"]["coverage"],
         }
 

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from . import workspace
-from .build import build, build_run, context, read_lock, write_lock
+from .build import build, build_run, context, read_lock, unread_records, write_lock
 from .drift import drift
 from .query import FUNCTIONS, Engine
 from .server import make_server, parse_arguments
@@ -26,6 +26,7 @@ def cmd_build(ws: workspace.Workspace, a: argparse.Namespace) -> int:
     project = ws.project(a.project)
     built = build(project, a.rev)
     found = problems(built.doc)
+    found["warnings"] += unread_records(built.doc, built.ctx)
     for level in ("errors", "warnings"):
         for line in found[level]:
             print(f"{'오류' if level == 'errors' else '주의'}: {line}", file=sys.stderr)
@@ -65,7 +66,7 @@ def cmd_drift(ws: workspace.Workspace, a: argparse.Namespace) -> int:
         ("부르는 함수가 바뀐 개체", report["calls_changed_code"], lambda r: f"{r['id']} ({', '.join(r['through'])})"),
         ("관계로 닿는 개체", report["may_be_affected"], lambda r: f"{r['id']} ({r['via']}, {r['from']} 에서)"),
         ("바뀌기 전 정의의 실행 기록", report["records_of_old_definition"], str),
-        ("모델에 없는 바뀐 코드", report["not_in_model"], lambda r: f"{r['path']} {r['symbol']} ({r['state']})"),
+        ("모델에 없는 바뀐 코드", report["not_in_model"], lambda r: f"{r['path']} {r.get('symbol', '')} ({r['state']})"),
     ):
         if rows:
             print(f"\n{title}")

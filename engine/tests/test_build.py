@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from dlabs.build import build
+from dlabs.build import build, unread_records
 from dlabs.claims import status
 from dlabs.sources import NotFound, find_anchor, read_pointer
 from dlabs.validate import problems
@@ -112,6 +112,18 @@ def test_wrong_value_and_missing_text_are_reported(lab):
     lab.edit("system-model/manifest.yaml", "at: 'train :: return rng.sample('", "at: 'train :: 없는 글자'")
     warnings = problems(build(lab.project, lock={}).doc)["warnings"]
     assert any("원본의 값은 64" in w for w in warnings) and any("없는 글자" in w for w in warnings)
+
+
+def test_fingerprint_does_not_depend_on_the_python_version():
+    """ast.dump 은 3.13 부터 빈 칸을 적지 않는다. 같은 코드의 지문이 컴퓨터마다 달라지면 안 된다."""
+    assert find_anchor("a.py", CODE, "return b * LIMIT").fingerprint == "f0be95e020c8"
+
+
+def test_settings_left_in_the_record_are_pointed_out(lab):
+    """기록에 있는 값을 "기록되지 않음" 으로 적은 경우."""
+    lab.edit("system-model/manifest.yaml", "lr: {read: 'record[training_record] @ args.lr'}", "lr: {unknown: not_recorded}")
+    built = build(lab.project)
+    assert [line for line in unread_records(built.doc, built.ctx) if "lr = 0.5" in line]
 
 
 def test_paths_cannot_leave_the_repository(lab):

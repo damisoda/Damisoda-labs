@@ -212,6 +212,17 @@ def _strip_docstrings(node: ast.AST) -> ast.AST:
     return node
 
 
+def _dump(node: Any) -> str:
+    """ast.dump 대신 쓴다. 그쪽은 Python 판마다 글이 달라 다른 컴퓨터에서 모두 바뀐 것으로 보인다."""
+    if isinstance(node, ast.AST):
+        skip = ("ctx", "kind", "type_comment", "type_params")
+        fields = [(k, v) for k, v in ast.iter_fields(node) if k not in skip and v is not None and v != []]
+        return f"{type(node).__name__}({','.join(f'{k}={_dump(v)}' for k, v in fields)})"
+    if isinstance(node, list):
+        return f"[{','.join(map(_dump, node))}]"
+    return repr(node)
+
+
 def _names(node: ast.AST, context: type) -> set[str]:
     found = set()
     for child in ast.walk(node):
@@ -242,14 +253,14 @@ def _leaves(body: list[ast.stmt]) -> list[ast.stmt]:
 def _head(node: ast.stmt) -> str:
     """복합문은 머리만, 나머지는 문장 전체."""
     if isinstance(node, ast.If | ast.While):
-        return ast.dump(node.test)
+        return _dump(node.test)
     if isinstance(node, ast.For | ast.AsyncFor):
-        return ast.dump(node.target) + ast.dump(node.iter)
+        return _dump(node.target) + _dump(node.iter)
     if isinstance(node, ast.With | ast.AsyncWith):
-        return "".join(ast.dump(i) for i in node.items)
+        return "".join(_dump(i) for i in node.items)
     if isinstance(node, ast.Try):
         return "try"
-    return ast.dump(node)
+    return _dump(node)
 
 
 def _slice(function: ast.AST, first: int, last: int) -> str:
@@ -270,8 +281,8 @@ def _slice(function: ast.AST, first: int, last: int) -> str:
                 kept[id(node)] = node
                 wanted |= _names(node, ast.Load)
     ordered = sorted([*kept.values()], key=lambda n: (n.lineno, n.col_offset))
-    arguments = ast.dump(function.args) if hasattr(function, "args") else ""
-    return arguments + "|".join([*(_head(n) for n in parents), *(_head(n) if n in core else ast.dump(n) for n in ordered)])
+    arguments = _dump(function.args) if hasattr(function, "args") else ""
+    return arguments + "|".join([*(_head(n) for n in parents), *(_head(n) if n in core else _dump(n) for n in ordered)])
 
 
 @functools.lru_cache(maxsize=256)
@@ -301,14 +312,14 @@ def python_symbols(text: str) -> dict[str, tuple[int, int, str]]:
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                 for target in targets:
                     if isinstance(target, ast.Name):
-                        out[target.id] = (node.lineno, node.end_lineno or node.lineno, digest(ast.dump(node)))
+                        out[target.id] = (node.lineno, node.end_lineno or node.lineno, digest(_dump(node)))
 
     visit(tree.body, "")
     return out
 
 
 def _used_names(dumped: str) -> frozenset[str]:
-    """ast.dump 한 글에서 이름과 속성의 끝 낱말."""
+    """_dump 한 글에서 이름과 속성의 끝 낱말."""
     return frozenset(re.findall(r"(?:id|attr)='(\w+)'", dumped))
 
 
@@ -319,16 +330,16 @@ def python_calls(text: str) -> dict[str, frozenset[str]]:
     for node in tree.body if tree else []:
         inside = [(f"{node.name}.{m.name}", m) for m in node.body if isinstance(m, _FUNCTIONS)] if isinstance(node, ast.ClassDef) else []
         for name, function in inside or ([(node.name, node)] if isinstance(node, _FUNCTIONS) else []):
-            out[name] = _used_names(ast.dump(function))
+            out[name] = _used_names(_dump(function))
     return out
 
 
 def _outline(node: ast.AST) -> str:
     clean = _strip_docstrings(ast.parse(ast.unparse(node)).body[0])
     if isinstance(clean, ast.ClassDef):
-        members = [f"{m.name}{ast.dump(m.args)}" if isinstance(m, _FUNCTIONS) else ast.dump(m) for m in clean.body]
-        return "|".join([clean.name, *(ast.dump(b) for b in clean.bases), *members])
-    return ast.dump(clean)
+        members = [f"{m.name}{_dump(m.args)}" if isinstance(m, _FUNCTIONS) else _dump(m) for m in clean.body]
+        return "|".join([clean.name, *(_dump(b) for b in clean.bases), *members])
+    return _dump(clean)
 
 
 LONG_FUNCTION = 40
@@ -357,7 +368,7 @@ def _python_anchor(text: str, first: int, last: int, raw: str) -> Anchor | None:
     if best is None:
         inner = [n for n in tree.body if n.lineno <= last and (n.end_lineno or 0) >= first]
         name = next((t.id for n in inner if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)), None)
-        dumped = "|".join(ast.dump(n) for n in inner if not (prose and isinstance(n, ast.Expr)))
+        dumped = "|".join(_dump(n) for n in inner if not (prose and isinstance(n, ast.Expr)))
         return Anchor((first, last), name, digest(dumped, extra))
     name, node = best
     size = (node.end_lineno or node.lineno) - node.lineno

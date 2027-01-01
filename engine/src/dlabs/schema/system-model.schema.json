@@ -55,6 +55,10 @@
      "type": "string",
      "description": "id, made_at, previous 를 뺀 표현 내용의 sha256 앞 16자리"
     },
+    "declared": {
+     "type": "string",
+     "description": "선언(선언 파일과 수집기)의 지문. 두 판의 차이가 코드에서 왔는지 선언을 고쳐서인지 가르는 데 쓴다"
+    },
     "repos": {
      "type": "array",
      "items": {

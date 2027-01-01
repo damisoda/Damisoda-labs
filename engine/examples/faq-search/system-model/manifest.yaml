@@ -159,6 +159,7 @@ entities:
     facts:
       lr: {read: 'record[training_record] @ args.lr'}
       epochs: {read: 'record[training_record] @ args.epochs'}
+      seed: {read: 'record[training_record] @ args.seed'}
       train_questions: {read: 'record[training_record] @ questions.train'}
   run:eval-dev:
     kind: evaluation

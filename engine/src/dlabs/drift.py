@@ -80,9 +80,10 @@ def _proposal(claim: dict[str, Any], path: str, old: str, new: str, files: dict[
 Function = tuple[str, str]  # (파일, 이름)
 
 
-def _callers(changed: set[Function], texts: dict[str, str], hops: int = 2) -> dict[Function, Function]:
-    """바뀐 함수를 부르는 함수들. 값은 그 끝에 있는 바뀐 함수다.
+def _callers(changed: set[Function], texts: dict[str, str], hops: int = 0) -> dict[Function, Function]:
+    """바뀐 함수와, hops 번까지 거슬러 그 함수를 부르는 함수들. 값은 그 끝에 있는 바뀐 함수다.
 
+    기본은 0 이다. 실제 커밋으로 재 보니 1 은 더 찾는 것이 없었고, 2 는 하나를 더 찾는 대신 헛것이 많이 늘었다.
     이름으로만 어림한다. 같은 파일이거나, 부르는 쪽 파일에 불리는 쪽 파일의 이름이 나올 때만 잇는다.
     """
     calls = {(path, name): names for path, text in texts.items() for name, names in python_calls(text).items()}
@@ -182,7 +183,7 @@ def drift(project: Project, base: str | None = None, head: str | None = None, lo
         {"path": f["path"], **{k: s[k] for k in ("symbol", "state", "lines") if k in s}}
         for f in changed
         if f["watched"]
-        for s in f.get("symbols", [])
+        for s in f.get("symbols", [{"state": f["state"], "in_model": f["in_model"]}])  # 프롬프트나 설정은 파일째로
         if not s["in_model"]
     ]
     # 근거 코드는 그대로인데 그 코드가 부르는 함수가 바뀐 것. 낡았다고 하지 않고 따로 알린다
