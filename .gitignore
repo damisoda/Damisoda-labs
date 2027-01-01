@@ -5,3 +5,7 @@ dist/
 # 실행 기록과 화면 캡처는 공개하지 않는다
 runs/
 screenshots/
+# 파이썬
+__pycache__/
+*.egg-info/
+.dlabs/

@@ -1,0 +1,17 @@
+{
+ "finished_at": "2027-01-01T13:08:51+00:00",
+ "args": {
+  "lr": 0.5,
+  "epochs": 30,
+  "negatives": 3,
+  "seed": 0
+ },
+ "questions": {
+  "train": 16,
+  "dev": 6
+ },
+ "last_loss": 2.9064,
+ "dev": {
+  "hit@1": 0.8333
+ }
+}

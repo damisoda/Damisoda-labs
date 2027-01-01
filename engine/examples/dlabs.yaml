@@ -1,0 +1,7 @@
+# 작업 공간 예시. 실제로 쓸 때는 이 파일을 저장소 밖에 둔다.
+store: .dlabs
+projects:
+  faq-search:
+    manifest: faq-search/system-model/manifest.yaml
+    repos: {repo: faq-search}
+    collectors: [faq-search/system-model/collector.py]

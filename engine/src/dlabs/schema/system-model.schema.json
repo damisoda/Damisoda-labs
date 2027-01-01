@@ -1,0 +1,771 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "system-model/0.2",
+ "title": "공통 시스템 표현 0.2",
+ "description": "프로젝트 하나의 한 판. 개체 6종, 관계 11종. 모든 사실은 근거가 붙은 주장의 배열이다. 이 파일은 dlabs build 가 만든다. 손으로 쓰는 것은 선언 파일(manifest)이다.",
+ "type": "object",
+ "required": [
+  "format",
+  "project",
+  "snapshot",
+  "sources",
+  "entities",
+  "relations"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "format": {
+   "const": "system-model/0.2"
+  },
+  "project": {
+   "type": "object",
+   "required": [
+    "id",
+    "name"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "$ref": "#/$defs/slug"
+    },
+    "name": {
+     "type": "string"
+    },
+    "purpose": {
+     "$ref": "#/$defs/claims"
+    }
+   }
+  },
+  "snapshot": {
+   "type": "object",
+   "required": [
+    "id",
+    "content",
+    "repos",
+    "made_at",
+    "coverage"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "<프로젝트>@<커밋 7자리>[+dirty].<내용 해시 8자리>. 소스의 판과 표현의 판을 함께 구분한다."
+    },
+    "content": {
+     "type": "string",
+     "description": "id, made_at, previous 를 뺀 표현 내용의 sha256 앞 16자리"
+    },
+    "repos": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "commit",
+       "dirty"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "url": {
+        "type": "string"
+       },
+       "commit": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{7,40}$"
+       },
+       "dirty": {
+        "type": "boolean",
+        "description": "커밋하지 않은 변경이 있는 작업 폴더에서 읽었는가"
+       }
+      }
+     }
+    },
+    "environment": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "previous": {
+     "type": "string"
+    },
+    "made_at": {
+     "type": "string"
+    },
+    "coverage": {
+     "type": "object",
+     "required": [
+      "covers"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "covers": {
+       "type": "string"
+      },
+      "not_covered": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "description": "무엇을 담았고 무엇을 담지 않았는지. 빠진 것을 없는 것으로 읽지 않게 한다."
+    }
+   }
+  },
+  "sources": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/source"
+   }
+  },
+  "entities": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/entity"
+   }
+  },
+  "relations": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/relation"
+   }
+  }
+ },
+ "$defs": {
+  "slug": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9-]*$"
+  },
+  "id": {
+   "type": "string",
+   "pattern": "^(component|operation|data|model|artifact|run):[a-z0-9][A-Za-z0-9._/-]*$"
+  },
+  "basis": {
+   "enum": [
+    "code",
+    "config",
+    "artifact",
+    "runtime",
+    "rerun",
+    "training_record",
+    "evaluation_record",
+    "declaration",
+    "calculated",
+    "ai_inference"
+   ],
+   "description": "값이 어디서 왔나. rerun 은 같은 입력으로 다시 돌려 얻은 값, calculated 는 다른 값에서 계산한 값, declaration 은 사람이 쓴 문서나 선언."
+  },
+  "source": {
+   "type": "object",
+   "required": [
+    "id",
+    "kind"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "$ref": "#/$defs/slug"
+    },
+    "kind": {
+     "enum": [
+      "repo_file",
+      "file",
+      "url",
+      "conversation"
+     ]
+    },
+    "repo": {
+     "type": "string"
+    },
+    "commit": {
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    },
+    "sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "url": {
+     "type": "string"
+    },
+    "private": {
+     "type": "boolean"
+    },
+    "missing": {
+     "type": "boolean",
+     "description": "이 컴퓨터나 이 판에 파일이 없어 대조하지 못함"
+    },
+    "basis": {
+     "$ref": "#/$defs/basis"
+    }
+   }
+  },
+  "evidence": {
+   "$ref": "#/$defs/evidence_fields",
+   "unevaluatedProperties": false
+  },
+  "claim": {
+   "allOf": [
+    {
+     "$ref": "#/$defs/evidence_fields"
+    }
+   ],
+   "type": "object",
+   "unevaluatedProperties": false,
+   "properties": {
+    "value": true,
+    "unknown": {
+     "enum": [
+      "not_recorded",
+      "not_in_repo",
+      "external_closed",
+      "not_applicable",
+      "not_checked"
+     ]
+    },
+    "scope": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "이 값이 맞는 범위. 범위가 겹치고 값이 다르면 충돌이다."
+    }
+   },
+   "oneOf": [
+    {
+     "required": [
+      "value"
+     ]
+    },
+    {
+     "required": [
+      "unknown"
+     ]
+    }
+   ]
+  },
+  "claims": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/$defs/claim"
+   }
+  },
+  "port": {
+   "type": "object",
+   "required": [
+    "name",
+    "dir"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "dir": {
+     "enum": [
+      "in",
+      "param",
+      "state",
+      "const",
+      "out"
+     ],
+     "description": "const 는 연산이 스스로 만드는 값"
+    },
+    "dtype": {
+     "type": "string"
+    },
+    "shape": {
+     "type": "array",
+     "items": {
+      "type": [
+       "integer",
+       "string"
+      ]
+     }
+    },
+    "tensor": {
+     "type": "string",
+     "description": "파라미터가 들어 있는 곳. 예: artifact:ranker.pt-564a9965#state_dict.fc1.weight"
+    },
+    "role": {
+     "enum": [
+      "prediction",
+      "target",
+      "mask",
+      "reference"
+     ]
+    }
+   }
+  },
+  "entity": {
+   "type": "object",
+   "required": [
+    "id",
+    "type",
+    "name",
+    "evidence"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "$ref": "#/$defs/id"
+    },
+    "type": {
+     "enum": [
+      "component",
+      "operation",
+      "data",
+      "model",
+      "artifact",
+      "run"
+     ]
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "summary": {
+     "$ref": "#/$defs/claims"
+    },
+    "ports": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/port"
+     }
+    },
+    "expr": {
+     "$ref": "#/$defs/claims"
+    },
+    "facts": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/claims"
+     }
+    },
+    "evidence": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "$ref": "#/$defs/evidence"
+     }
+    },
+    "renamed_from": {
+     "$ref": "#/$defs/id"
+    },
+    "ext": {
+     "type": "object",
+     "propertyNames": {
+      "$ref": "#/$defs/slug"
+     },
+     "description": "프로젝트 전용 값. 공통 기능은 읽지 않고 그대로 보여 주기만 한다."
+    },
+    "closed": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^(in|out):[a-z_]+$"
+     },
+     "description": "여기 적은 방향과 종류의 관계는 빠짐없이 적었다는 선언. 적지 않은 종류에서 관계가 없으면 없는 것이 아니라 선언되지 않은 것이다"
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "component"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "system",
+         "client",
+         "service",
+         "module",
+         "store",
+         "external"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "operation"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "pipeline",
+         "compute",
+         "decision",
+         "objective",
+         "optimize",
+         "io",
+         "external_call"
+        ]
+       }
+      }
+     },
+     "else": {
+      "properties": {
+       "ports": false,
+       "expr": false
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "data"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "value",
+         "dataset",
+         "store"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "artifact"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "checkpoint",
+         "adapter",
+         "index",
+         "report",
+         "file"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "inference",
+         "training",
+         "evaluation",
+         "build",
+         "step"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "relation": {
+   "type": "object",
+   "required": [
+    "type",
+    "from",
+    "to",
+    "evidence"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "enum": [
+      "contains",
+      "uses",
+      "precedes",
+      "consumes",
+      "produces",
+      "derived_from",
+      "loads",
+      "instance_of",
+      "used",
+      "generated",
+      "evaluates"
+     ]
+    },
+    "from": {
+     "$ref": "#/$defs/id"
+    },
+    "to": {
+     "$ref": "#/$defs/id"
+    },
+    "role": {
+     "type": "string",
+     "description": "uses 에서는 call, model, external_api, storage, code, shared_definition 중 하나"
+    },
+    "port": {
+     "type": "string"
+    },
+    "when": {
+     "type": "string",
+     "description": "조건부일 때만"
+    },
+    "loop": {
+     "type": "string",
+     "description": "되돌아가는 길일 때 되풀이 조건과 상한"
+    },
+    "at": {
+     "type": "object",
+     "additionalProperties": false,
+     "minProperties": 1,
+     "description": "그때의 정의나 자료를 가리키는 값. 커밋만으로 부족하면 나머지를 더한다",
+     "properties": {
+      "commit": {
+       "type": "string"
+      },
+      "tree": {
+       "type": "string"
+      },
+      "config_sha256": {
+       "type": "string"
+      },
+      "sha256": {
+       "type": "string"
+      },
+      "environment": {
+       "type": "string"
+      },
+      "unknown": {
+       "type": "string"
+      }
+     }
+    },
+    "evidence": {
+     "$ref": "#/$defs/evidence"
+    },
+    "scope": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "uses"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "role"
+      ],
+      "properties": {
+       "role": {
+        "enum": [
+         "call",
+         "model",
+         "external_api",
+         "storage",
+         "code",
+         "shared_definition"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "evidence_fields": {
+   "type": "object",
+   "required": [
+    "basis"
+   ],
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/basis"
+    },
+    "source": {
+     "$ref": "#/$defs/slug"
+    },
+    "match": {
+     "type": "string",
+     "description": "그 파일에 그대로 있어야 하는 글자. 줄 번호는 도구가 찾는다."
+    },
+    "pointer": {
+     "type": "string",
+     "description": "값의 위치. JSON, YAML, TOML, 체크포인트는 점으로 잇고, Python 은 arg:--lr, const:NAME, default:func.param, 그 밖은 re:정규식"
+    },
+    "from": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "calculated 나 ai_inference 가 기댄 것"
+    },
+    "note": {
+     "type": "string"
+    },
+    "lines": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     },
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "symbol": {
+     "type": "string",
+     "description": "근거 글자를 품은 함수나 클래스, 절"
+    },
+    "checks": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "enum": [
+       "reference",
+       "value",
+       "semantics",
+       "observed",
+       "recomputed"
+      ]
+     },
+     "description": "서로 독립인 확인. reference: 근거 글자나 위치가 있음. value: 원본의 값과 같음. semantics: 사람이나 에이전트가 뜻을 검토함. observed: 그 실행에서 관측함. recomputed: 다시 돌리거나 계산함"
+    },
+    "failed": {
+     "type": "string",
+     "description": "대조에 실패한 까닭"
+    },
+    "freshness": {
+     "type": "object",
+     "required": [
+      "state"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "state": {
+       "enum": [
+        "current",
+        "review_required",
+        "stale",
+        "untracked",
+        "unavailable"
+       ]
+      },
+      "why": {
+       "type": "string"
+      },
+      "found": {
+       "description": "지금 원본에 있는 값. 받아들이기 전에는 value 를 바꾸지 않는다"
+      }
+     }
+    },
+    "reviewed": {
+     "type": "object",
+     "required": [
+      "by",
+      "at"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "by": {
+       "type": "string"
+      },
+      "at": {
+       "type": "string"
+      },
+      "note": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  }
+ },
+ "x-endpoints": {
+  "contains": [
+   "component>component",
+   "component>operation",
+   "component>data",
+   "operation>operation",
+   "run>run"
+  ],
+  "uses": [
+   "operation>operation",
+   "operation>model",
+   "operation>component",
+   "component>component"
+  ],
+  "precedes": [
+   "operation>operation",
+   "run>run"
+  ],
+  "consumes": [
+   "operation>data",
+   "operation>artifact"
+  ],
+  "produces": [
+   "operation>data",
+   "operation>artifact"
+  ],
+  "derived_from": [
+   "data>data",
+   "artifact>artifact",
+   "operation>data",
+   "operation>run"
+  ],
+  "loads": [
+   "model>artifact",
+   "model>model"
+  ],
+  "instance_of": [
+   "run>operation"
+  ],
+  "used": [
+   "run>data",
+   "run>artifact",
+   "run>model"
+  ],
+  "generated": [
+   "run>data",
+   "run>artifact"
+  ],
+  "evaluates": [
+   "run>artifact",
+   "run>model",
+   "run>operation"
+  ]
+ }
+}

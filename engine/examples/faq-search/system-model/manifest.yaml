@@ -1,0 +1,211 @@
+# 손으로 쓰는 것은 이 파일뿐이다. 값과 줄 번호는 dlabs build 가 원본에서 읽고 대조한다.
+format: system-manifest/0.2
+project: {id: faq-search, name: 도움말 검색 (지어낸 예시)}
+coverage:
+  covers: 질문 하나가 답이 되기까지의 단계, 점수 모델의 계산과 학습, 기록된 학습과 평가.
+  not_covered: [배포, 화면]
+
+sources:
+  model: repo:faq/model.py
+  search: repo:faq/search.py
+  train: repo:faq/train.py
+  config: repo:config.json
+  readme: repo:README.md
+  weights: repo:model.json
+  record: repo:train_record.json
+  articles: repo:data/articles.json
+  questions: repo:data/questions.jsonl
+
+watch: [repo:faq/*.py]
+
+entities:
+  component:cli:
+    kind: client
+    name: 명령줄
+    at: 'search :: p.add_argument("question")'
+  operation:search:
+    kind: pipeline
+    name: 도움말 찾기
+    at: 'search :: def search('
+    closed: ['out:precedes']
+  operation:retrieve:
+    kind: compute
+    name: 가까운 글 고르기
+    at: 'search :: def retrieve('
+    summary: {value: 벡터 코사인이 큰 글 top_k 개를 고른다., at: 'search[declaration] :: 벡터가 가까운 글을 top_k 개 고른다.'}
+    ports:
+      - 'in question: string'
+      - 'out articles: Article[K]'
+    facts:
+      top_k: [{read: config @ search.top_k}, {value: 10, at: 'readme :: 벡터가 가까운 글 10개를 고른 뒤'}]
+  operation:rank:
+    kind: compute
+    name: 점수 매기기
+    at: 'search :: def rank('
+    closed: ['out:precedes']
+  operation:rank.features:
+    kind: compute
+    name: 특징 3개 만들기
+    at: 'model :: def features('
+    ports:
+      - 'in question: string'
+      - 'in article: Article'
+      - 'out x: float[3]'
+    facts:
+      names: {read: 'model @ const:FEATURES'}
+  operation:rank.score:
+    kind: compute
+    name: 선형 점수와 시그모이드
+    at: 'model :: def score('
+    ports:
+      - 'in x: float[3]'
+      - 'param w: float[3] <- artifact:model.json#w'
+      - 'param b: float <- artifact:model.json#b'
+      - 'out s: float'
+    expr: {value: s = 1 / (1 + exp(-(sum(x * w) + b))), at: 'model :: return 1.0 / (1.0 + math.exp(-z))'}
+  operation:decide:
+    kind: decision
+    name: 답할지 넘길지 정하기
+    at: 'search :: def decide('
+    facts:
+      threshold: {read: config @ search.answer_threshold}
+      threshold_reason: {unknown: not_recorded, note: 0.5 를 고른 근거가 저장소에 없다}
+  data:question:
+    kind: value
+    name: 질문
+    at: 'search :: p.add_argument("question")'
+  data:articles:
+    kind: dataset
+    name: 도움말 글
+    at: articles @ 0.id
+  data:questions:
+    kind: dataset
+    name: 질문과 정답 글
+    at: 'questions @ #rows'
+    facts:
+      rows: {read: 'questions @ #rows'}
+      labeled_by: {value: 예시를 만들며 지어냄, at: 'readme :: 글과 질문은 지어냈지만'}
+  data:candidates:
+    kind: value
+    name: 후보 글
+    at: 'search :: return rows[: CONFIG["search"]["top_k"]]'
+  data:scores:
+    kind: value
+    name: 후보별 점수
+    at: 'search :: def rank('
+  data:answers:
+    kind: value
+    name: 답
+    at: 'search :: def decide('
+  model:encoder:
+    kind: encoder
+    name: 글자 해시 벡터
+    at: 'model :: def encode('
+    facts:
+      dim: {read: config @ encoder.dim}
+      training: {value: 배우는 값이 없다, at: 'model[declaration] :: 배우는 값이 없다.'}
+  model:scorer:
+    kind: linear
+    name: 점수 모델
+    at: 'model :: def score('
+    facts:
+      activation: {value: sigmoid, at: 'model :: return 1.0 / (1.0 + math.exp(-z))'}
+  artifact:model.json:
+    kind: checkpoint
+    name: model.json
+    at: weights @ w
+    facts:
+      w: {read: weights @ w}
+      b: {read: weights @ b}
+  operation:train:
+    kind: pipeline
+    name: 점수 모델 학습
+    at: 'train :: def main('
+    facts:
+      lr: {read: 'train @ arg:--lr'}
+      epochs: {read: 'train @ arg:--epochs'}
+      seed: {read: 'train @ arg:--seed'}
+  operation:train.split:
+    kind: io
+    name: 학습과 검증 나누기
+    at: 'train :: dev = questions[::DEV_EVERY]'
+    facts:
+      dev_every: {read: 'train @ const:DEV_EVERY'}
+  operation:train.negatives:
+    kind: decision
+    name: 오답 고르기
+    at: 'train :: def sample_negatives('
+    facts:
+      negative: {value: 정답이 아닌 글에서 무작위로, at: 'train :: return rng.sample('}
+      count: {read: 'train @ arg:--negatives'}
+  operation:train.loss:
+    kind: objective
+    name: 이진 교차 엔트로피
+    at: 'train :: def bce('
+    ports:
+      - 'in s: float (prediction)'
+      - 'in y: int (target)'
+      - 'out loss: float'
+    expr: {value: loss = -(y * log(s) + (1 - y) * log(1 - s)), at: 'train :: return -(y * math.log'}
+  operation:train.step:
+    kind: optimize
+    name: 경사 하강 한 번
+    at: 'train :: w = [wi - args.lr * grad * xi'
+    expr: {value: w = w - lr * (s - y) * x, at: 'train :: w = [wi - args.lr * grad * xi'}
+  run:train-seed0:
+    kind: training
+    name: 학습 (시드 0)
+    at: record[training_record] @ finished_at
+    facts:
+      lr: {read: 'record[training_record] @ args.lr'}
+      epochs: {read: 'record[training_record] @ args.epochs'}
+      train_questions: {read: 'record[training_record] @ questions.train'}
+  run:eval-dev:
+    kind: evaluation
+    name: dev 평가
+    at: record[evaluation_record] @ dev
+    facts:
+      hit@1: {read: 'record[evaluation_record] @ dev.hit@1'}
+      questions: {read: 'record[evaluation_record] @ questions.dev'}
+      independent_test: {unknown: not_recorded, note: dev 로만 재었고 test 가 없다}
+
+relations:
+  - [contains, 'component:cli', 'operation:search', 'search :: print(search(args.question']
+  - [contains, 'operation:search', 'operation:retrieve', 'search :: step("retrieve"']
+  - [contains, 'operation:search', 'operation:rank', 'search :: step("rank"']
+  - [contains, 'operation:search', 'operation:decide', 'search :: step("decide"']
+  - [precedes, 'operation:retrieve', 'operation:rank', 'search :: step("rank"']
+  - [precedes, 'operation:rank', 'operation:decide', 'search :: step("decide"']
+  - [contains, 'operation:rank', 'operation:rank.features', 'search :: score(features(question, a), w, b)']
+  - [contains, 'operation:rank', 'operation:rank.score', 'search :: score(features(question, a), w, b)']
+  - [precedes, 'operation:rank.features', 'operation:rank.score', 'search :: score(features(question, a), w, b)']
+  - [consumes, 'operation:retrieve', 'data:question', 'search :: q = encode(question)', {port: question}]
+  - [consumes, 'operation:retrieve', 'data:articles', 'search :: for a in articles]']
+  - [produces, 'operation:retrieve', 'data:candidates', 'search :: return rows[: CONFIG["search"]["top_k"]]', {port: articles}]
+  - [consumes, 'operation:rank', 'data:candidates', 'search :: rank(question, chosen, w, b)']
+  - [consumes, 'operation:rank', 'data:question', 'search :: rank(question, chosen, w, b)']
+  - [produces, 'operation:rank', 'data:scores', 'search :: return sorted(rows']
+  - [consumes, 'operation:decide', 'data:scores', 'search :: decide(ranked)']
+  - [produces, 'operation:decide', 'data:answers', 'search :: r["score"] >= CONFIG["search"]["answer_threshold"]']
+  - [uses, 'operation:retrieve', 'model:encoder', 'search :: q = encode(question)', {role: model}]
+  - [uses, 'operation:rank.features', 'model:encoder', 'model :: zip(encode(question)', {role: model}]
+  - [uses, 'operation:rank.score', 'model:scorer', 'model :: def score(', {role: model}]
+  - [loads, 'model:scorer', 'artifact:model.json', 'model :: MODEL_FILE.read_text', {role: base}]
+  - [contains, 'operation:train', 'operation:train.split', 'train :: dev = questions[::DEV_EVERY]']
+  - [contains, 'operation:train', 'operation:train.negatives', 'train :: sample_negatives(articles, q["answer"]']
+  - [contains, 'operation:train', 'operation:train.loss', 'train :: loss = bce(s, y)']
+  - [contains, 'operation:train', 'operation:train.step', 'train :: w = [wi - args.lr * grad * xi']
+  - [precedes, 'operation:train.split', 'operation:train.negatives', 'train :: for q in train:']
+  - [precedes, 'operation:train.negatives', 'operation:train.loss', 'train :: loss = bce(s, y)']
+  - [precedes, 'operation:train.loss', 'operation:train.step', 'train :: grad = s - y']
+  - [precedes, 'operation:train.step', 'operation:train.negatives', 'train :: for epoch in range(args.epochs):', {loop: '기본 30 epoch, 질문마다 한 번'}]
+  - [consumes, 'operation:train.split', 'data:questions', 'train :: data/questions.jsonl']
+  - [consumes, 'operation:train.negatives', 'data:articles', 'train :: rng.sample([a for a in articles']
+  - [uses, 'operation:train.loss', 'model:scorer', 'train :: s = score(x, w, b)', {role: model}]
+  - [uses, 'operation:train', 'operation:rank.features', 'train :: x = features(q["q"], article)', {role: shared_definition}]
+  - [instance_of, 'run:train-seed0', 'operation:train', 'record[training_record] @ args', {at: {unknown: not_recorded}}]
+  - [used, 'run:train-seed0', 'data:questions', 'record[training_record] @ questions.train', {role: train}]
+  - [generated, 'run:train-seed0', 'artifact:model.json', 'train :: MODEL_FILE.write_text']
+  - [evaluates, 'run:eval-dev', 'artifact:model.json', 'record[evaluation_record] @ dev']
+  - [used, 'run:eval-dev', 'data:questions', 'record[evaluation_record] @ questions.dev', {role: dev}]
+  - [contains, 'run:train-seed0', 'run:eval-dev', 'record[evaluation_record] @ dev']
