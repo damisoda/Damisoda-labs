@@ -11,7 +11,7 @@ export interface LearningView {
   /** 이 모델을 쓰는 추론 쪽 처리 */
   usedBy: { id: Id; name: string }[]
   train: null | {
-    pipe: Entity | null; run: Entity | null; codeKnown: boolean; data: { id: Id; name: string; facts: { name: string; text: string }[] }[]
+    pipe: Entity | null; run: Entity | null; codeKnown: boolean; data: { id: Id; name: string; facts: { name: string; text: string }[]; step: boolean }[]
     prep: Block[]; loss: (Block & { ports: Port[]; expr: string | null }) | null; update: Block[]; loops: string[]
     /** 적혀 있는 순서만 */
     next: { from: Id; to: Id }[]
@@ -60,11 +60,12 @@ export function buildLearning(modelId: Id, t: Trace, at: Map<Id, Entity>): Learn
   const go = (i: Id): void => { for (const o of order) if (o.from === i && !o.loop && !after.has(o.to)) { after.add(o.to); go(o.to) } }
   if (lossAt) go(lossAt.id)
   const loss = lossAt ? { ...block(at.get(lossAt.id), lossAt), ports: lossAt.ports ?? [], expr: lossAt.expr ? factText(lossAt.expr) : null } : null
-  const ids = new Set([...(run?.links ?? []), ...steps.flatMap((s) => at.get(s.id)?.links ?? [])].filter((l) => l.dir === 'out' && (l.type === 'used' || l.type === 'consumes') && typeOf(l.id) === 'data').map((l) => l.id))
+  const byStep = steps.flatMap((s) => at.get(s.id)?.links ?? [])
+  const ids = new Set([...(run?.links ?? []), ...byStep, ...(pipe?.links ?? [])].filter((l) => l.dir === 'out' && (l.type === 'used' || l.type === 'consumes') && typeOf(l.id) === 'data').map((l) => l.id))
   return {
     model, files, evals, usedBy, why: null,
     train: {
-      pipe, run, codeKnown: !!def?.at?.commit, data: [...ids].map((i) => at.get(i)!).filter((d) => d && d.kind !== 'value').map((d) => ({ id: d.id, name: d.name, facts: shownFacts(d, 2, 40) })),
+      pipe, run, codeKnown: !!def?.at?.commit, data: [...ids].map((i) => at.get(i)!).filter((d) => d && d.kind !== 'value').map((d) => ({ id: d.id, name: d.name, facts: shownFacts(d, 2, 40), step: byStep.some((l) => l.id === d.id && l.dir === 'out' && l.type === 'consumes') })),
       prep: steps.filter((s) => s.id !== lossAt?.id && !after.has(s.id)).map((s) => block(at.get(s.id), s)), loss,
       update: steps.filter((s) => after.has(s.id)).map((s) => block(at.get(s.id), s)), next: order.filter((o) => !o.loop).map((o) => ({ from: o.from, to: o.to })), loops: order.filter((o) => o.loop).map((o) => o.loop!),
     },

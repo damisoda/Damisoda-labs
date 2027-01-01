@@ -89,6 +89,8 @@ export function ModelFigure({ tensor, learn, pick, on }: { tensor: TensorView | 
       k.push(<Arrow key={d.id + j} c="data" d={`M${LW} ${y}H${g}V${by}H${x + 24 + under * 8}V${top + ph + 2}`} />) }))
     const lastX = prep.length ? px0 + (prep.length - 1) * (bw + 22) : 0, rowB = Math.max(dy - 10, top + ph + 8)
     if (!t.loss) { k.push(<T key="nl" x={0} y={rowB + 30} c="s">목적함수가 적혀 있지 않음</T>); parts.push(...k); return rowB + 44 }
+    // 준비 단계가 없으면 자료가 어디로 들어가는지 잇지 않고 말로 적는다
+    if (!prep.length) t.data.forEach((d, i) => { if (!d.step) k.push(<T key={`ns${d.id}`} x={px0} y={mids[i]! + 4} c="s">이 학습이 읽는 데이터. 어느 단계가 읽는지는 적혀 있지 않음</T>) })
     // 아랫줄: 모델 → 예측 → 손실 ← 정답, 손실 → 갱신 → 모델
     const y1 = rowB + (prep.length ? 62 : 26), ls = t.loss, mx = 0, mw = 186, lx = 330, lw = 436, ux = 810, uw = 226
     const role = (r: string[]) => ls.ports.filter((p) => p.role && r.includes(p.role)), pred = role(['prediction']), goal = role(['target', 'mask', 'reference']), other = ls.ports.filter((p) => p.dir !== 'out' && !pred.includes(p) && !goal.includes(p))
@@ -122,9 +124,9 @@ export function ModelFigure({ tensor, learn, pick, on }: { tensor: TensorView | 
     const made = l.files.filter((f) => f.madeBy), rx = W - 6
     made.forEach((f) => { const fy = bars.get(f.id)!; k.push(<Arrow key={`mk${f.id}`} c="learn bold" d={`M${ux + uw} ${t.update.length ? uy - 34 : y1 + 40}H${rx}V${fy + 38}`} />) })
     let end = yb + 14
-    if (t.run) { const rf = shownFacts(t.run, 6, 46), line = rf.map((f) => `${f.name} ${f.text}`).join('   '), h = 52 + (wrap(line, W - 30, 12, 3, true).length) * 16
-      k.push(<G key={t.run.id} id={t.run.id} label={t.run.name} pick={pick} on={on === t.run.id}><rect x="0.5" y={end + 8} width={W - 1} height={h} rx="4" className="box rec" /><T x={14} y={end + 29} c="t2">{t.run.name}<tspan className="s" dx="10">{made.map((f) => f.name).join(', ')} 파일을 만든 실제 학습</tspan></T><Lines x={14} y={end + 49} lines={wrap(line, W - 30, 12, 3, true)} c="m" />
-        <T x={14} y={end + 50 + wrap(line, W - 30, 12, 3, true).length * 16} c="e">{[t.codeKnown ? '' : '실행한 코드 판', ...runUnknown].filter(Boolean).length ? `기록 안 됨: ${[t.codeKnown ? '' : '실행한 코드 판', ...runUnknown].filter(Boolean).join(', ')}. 위의 학습 과정은 지금 코드 기준입니다.` : ''}</T></G>); end += h + 12 }
+    if (t.run) { const rf = shownFacts(t.run, 99, 46), rec = wrap(rf.map((f) => `${f.name} ${f.text}`).join('   '), W - 30, 12, 8, true), h = 52 + rec.length * 16
+      k.push(<G key={t.run.id} id={t.run.id} label={t.run.name} pick={pick} on={on === t.run.id}><rect x="0.5" y={end + 8} width={W - 1} height={h} rx="4" className="box rec" /><T x={14} y={end + 29} c="t2">{t.run.name}<tspan className="s" dx="10">{made.map((f) => f.name).join(', ')} 파일을 만든 실제 학습</tspan></T><Lines x={14} y={end + 49} lines={rec} c="m" />
+        <T x={14} y={end + 50 + rec.length * 16} c="e">{[t.codeKnown ? '' : '실행한 코드 판', ...runUnknown].filter(Boolean).length ? `기록 안 됨: ${[t.codeKnown ? '' : '실행한 코드 판', ...runUnknown].filter(Boolean).join(', ')}. 위의 학습 과정은 지금 코드 기준입니다.` : ''}</T></G>); end += h + 12 }
     parts.push(...k)
     return end
     function at(id: string): string { return t.run?.links?.some((q) => q.id === id) || id ? 'dataset' : '' }

@@ -1,8 +1,9 @@
+import type { Entity, Trace } from '../src/query/types'
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { factText, flagOf } from '../src/projection/facts'
 import { layoutFlow } from '../src/projection/flow'
-import { learningView } from '../src/projection/learning'
+import { buildLearning, learningView } from '../src/projection/learning'
 import { placeKey, placeOf } from '../src/projection/place'
 import { processView, sideOf } from '../src/projection/process'
 import { systemView } from '../src/projection/system'
@@ -68,6 +69,16 @@ describe('연산과 학습', () => {
     expect([a.train, b.train]).toEqual([null, null])
     expect(a.why).toContain('공개되지 않았습니다'); expect(b.why).toContain('학습이 없다는 뜻이 아닙니다')
   })
+})
+it('어느 단계가 읽는지 몰라도 과정 전체가 읽는 학습 데이터를 빠뜨리지 않는다', () => {
+  const link = (dir: 'in' | 'out', type: string, id: string) => ({ dir, type, id })
+  const at = new Map([
+    { id: 'model:g', name: 'g', links: [link('in', 'uses', 'operation:t.loss')] }, { id: 'data:graph', name: 'graph', kind: 'dataset' },
+    { id: 'operation:t', name: 't', kind: 'pipeline', links: [link('out', 'consumes', 'data:graph')], computation: { id: 'operation:t', name: 't', steps: [{ id: 'operation:t.loss', name: 'loss' }] } },
+    { id: 'operation:t.loss', name: 'loss', kind: 'objective', links: [link('in', 'contains', 'operation:t'), link('out', 'uses', 'model:g')] },
+  ].map((e) => [e.id, e as unknown as Entity]))
+  const v = buildLearning('model:g', { nodes: [], edges: [] } as unknown as Trace, at)
+  expect(v.train!.data.map((d) => [d.id, d.step])).toEqual([['data:graph', false]])
 })
 describe('고른 것을 여는 그림', () => {
   const at = async (id: string) => placeOf(example().q, P, id)
